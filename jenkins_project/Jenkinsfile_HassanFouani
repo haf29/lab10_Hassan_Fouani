@@ -56,7 +56,7 @@ pipeline {
         timeout(time: 10, unit: 'MINUTES') {
           dir('jenkins_project') {
             // if you want tests to be non-fatal too, wrap like Lint with returnStatus
-            bat '"./%VENV%/Scripts/pytest" -q --junitxml=test-results.xml'
+            bat '"./%VENV%/Scripts/pytest" -q --junitxml=pytest-report.xml'
           }
         }
       }
@@ -69,8 +69,8 @@ pipeline {
             script {
             def rc = bat(returnStatus: true, script: '''
               ".\\%VENV%\\Scripts\\coverage" run -m pytest -q
-              ".\\%VENV%\\Scripts\\coverage" xml -o coverage.xml
-              ".\\%VENV%\\Scripts\\coverage" report -m > coverage.txt
+                ".\\%VENV%\\Scripts\\coverage" xml -o coverage-report.xml
+                ".\\%VENV%\\Scripts\\coverage" report -m > coverage-summary.txt
             ''')
             echo "coverage step exit code = ${rc}"
             if (rc != 0) {
@@ -90,7 +90,7 @@ pipeline {
             script {
               // Run Bandit but never affect the build result
               def rc = bat(returnStatus: true, script: '''
-                ".\\%VENV%\\Scripts\\bandit" -r . --severity-level high --confidence-level high -f json -o bandit.json
+                ".\\%VENV%\\Scripts\\bandit" -r . --severity-level high --confidence-level high -f json -o security-scan.json
               ''')
               echo "bandit exit code = ${rc} (ignored for build status)"
               // DO NOT set currentBuild.result here -> build remains SUCCESS
@@ -107,9 +107,9 @@ pipeline {
           dir('jenkins_project') {
             bat '''
               if not exist dist mkdir dist
-              ".\\%VENV%\\Scripts\\python" app.py > dist\\output.txt
+              ".\\%VENV%\\Scripts\\python" app.py > dist\\app-output.txt
             '''
-            powershell 'Compress-Archive -Path app.py, requirements.txt -DestinationPath dist\\app_bundle.zip -Force'
+            powershell 'Compress-Archive -Path app.py, requirements.txt -DestinationPath dist\\release-package.zip -Force'
           }
         }
       }
@@ -119,7 +119,7 @@ pipeline {
   post {
     always {
       dir('jenkins_project') {
-        archiveArtifacts artifacts: 'test-results.xml,coverage.xml,coverage.txt,bandit.json,dist/**', fingerprint: true
+        archiveArtifacts artifacts: 'pytest-report.xml,coverage-report.xml,coverage-summary.txt,security-scan.json,dist/**', fingerprint: true
       }
       cleanWs()
     }
